@@ -1,0 +1,84 @@
+flowchart TB
+    User[用户]
+
+    subgraph Startup[本地启动层]
+        Start[start.py]
+        Uvicorn[Uvicorn<br/>FastAPI :8000]
+        Vite[Vite<br/>Vue Dev Server :5173]
+        Browser[浏览器<br/>http://127.0.0.1:5173]
+    end
+
+    subgraph Frontend[前端层：Vue 3]
+        VueEntry[main.js]
+        App[App.vue]
+        ChatUI[对话界面]
+        LibraryUI[文档库]
+        SearchUI[检索测试]
+        SSE[SSE 流式响应解析]
+    end
+
+    subgraph Backend[服务层：FastAPI / backend.py]
+        Status[GET /api/status]
+        Documents[GET /api/documents]
+        Upload[POST /api/documents]
+        Rebuild[POST /api/rebuild]
+        Search[POST /api/search]
+        Chat[POST /api/chat<br/>StreamingResponse]
+    end
+
+    subgraph RAG[RAG 核心层：app.py]
+        Config[.env 配置]
+        FileStore[docs/<br/>Markdown 原始文档]
+        Loader[TextLoader<br/>递归读取 Markdown]
+        Splitter[文本切分<br/>500 字符，重叠 50]
+        Embeddings{嵌入模型提供商}
+        OpenAIEmbedding[OpenAIEmbeddings]
+        LocalEmbedding[HuggingFaceEmbeddings<br/>ModelScope 本地模型]
+        Chroma[Chroma 向量数据库<br/>chroma_db/]
+        Retriever[Retriever<br/>相似度检索 Top K]
+        Prompt[提示词<br/>参考资料 + 用户问题]
+        LLM[ChatOpenAI<br/>流式生成]
+        Sources[来源引用提取]
+    end
+
+    subgraph External[外部依赖]
+        OpenAIAPI[OpenAI 兼容 API]
+        ModelScope[ModelScope]
+    end
+
+    User --> Browser
+    Start --> Uvicorn
+    Start --> Vite
+    Start --> Browser
+    Browser --> VueEntry --> App
+    App --> ChatUI
+    App --> LibraryUI
+    App --> SearchUI
+    App -->|GET /api/status| Status
+    ChatUI -->|POST /api/chat| Chat
+    LibraryUI -->|GET /api/documents| Documents
+    LibraryUI -->|POST /api/documents| Upload
+    LibraryUI -->|POST /api/rebuild| Rebuild
+    SearchUI -->|POST /api/search| Search
+    Vite -->|开发环境代理 /api| Uvicorn
+
+    Status --> Chroma
+    Documents --> FileStore
+    Upload --> FileStore
+    Upload -->|清理缓存与旧集合| Chroma
+    Rebuild -->|删除并重建| Chroma
+    FileStore --> Loader --> Splitter --> Embeddings
+    Embeddings --> OpenAIEmbedding --> Chroma
+    Embeddings --> LocalEmbedding --> Chroma
+    OpenAIEmbedding --> OpenAIAPI
+    LocalEmbedding --> ModelScope
+
+    Search --> Retriever
+    Chat --> Retriever
+    Chroma --> Retriever --> Prompt --> LLM
+    Chat --> Prompt
+    LLM -->|Token SSE 事件| Chat
+    Chroma --> Sources -->|来源 SSE 事件| Chat
+    Config -.-> OpenAIEmbedding
+    Config -.-> LocalEmbedding
+    Config -.-> LLM

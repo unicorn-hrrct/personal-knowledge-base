@@ -1,0 +1,31 @@
+# ============ 敏感配置 ============
+# API keys 等本地配置，绝不提交
+.env
+
+# ============ Python ============
+venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# ============ 运行时数据 ============
+# Chroma 本地向量库
+chroma_db/
+# 清洗报告与检索日志
+reports/
+# ModelScope 模型缓存
+models/
+
+# ============ 前端 ============
+frontend/node_modules/
+frontend/dist/
+
+# ============ 本地工具状态 ============
+.agents/
+.claude/
+.reasonix/
+
+# ============ 其他 ============
+*.log
+.DS_Store
+Thumbs.db

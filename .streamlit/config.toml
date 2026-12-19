@@ -1,0 +1,17 @@
+# Streamlit 配置
+# 详细配置参考: https://docs.streamlit.io/library/advanced-features/configuration
+
+[server]
+# 禁用本地源文件监听器。
+# 原因：streamlit 默认会在启动时遍历所有 site-packages 中的包以监听文件变化，
+# 这会触发 transformers 的懒加载，导致 import torchvision 等非必需依赖失败。
+# 知识库应用不需要热重载（重启即可），禁用 watcher 更稳定。
+fileWatcherType = "none"
+
+[client]
+# 工具栏最小化
+toolbarMode = "minimal"
+
+[browser]
+# 不自动打开浏览器
+gatherUsageStats = false

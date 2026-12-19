@@ -1,0 +1,34 @@
+python-dotenv>=1.0.0
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+python-multipart>=0.0.9
+# 保留用于复用现有 RAG 资源缓存；Web UI 已迁移至 frontend/。
+streamlit>=1.30.0
+
+# LangChain 核心
+langchain>=1.0.0
+langchain-core>=1.0.0
+langchain-text-splitters>=1.0.0
+
+# 嵌入与向量库（已迁移出 langchain-community）
+langchain-huggingface>=0.1.0
+langchain-chroma>=0.1.0
+langchain-openai>=0.1.0
+
+# 文档加载
+langchain-community>=0.3.0
+chromadb>=0.4.0
+
+# 多格式文档解析（langchain-community 加载器依赖）
+pypdf>=5.0.0      # PyPDFLoader（PDF 文本提取）
+docx2txt>=0.8     # Docx2txtLoader（Word .docx 文本提取）
+
+# 联网搜索（知识库资料不足时自动搜索）
+duckduckgo-search>=6.0
+# MCP 搜索服务器（自建 Bing 搜索，默认实现）
+mcp>=1.0
+langchain-mcp-adapters>=0.1.0
+
+# 本地嵌入模型（通过 ModelScope 下载，由 sentence-transformers 推理）
+sentence-transformers>=2.5.0
+modelscope>=1.20.0
