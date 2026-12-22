@@ -354,12 +354,62 @@ def _make_hybrid_retriever(vectorstore, k: int):
     return RunnableLambda(_retrieve)
 
 
+# 对话记忆：传给提示词的历史消息上限（防止 prompt 过长）
+HISTORY_MAX_MESSAGES = 12
+HISTORY_MAX_CHARS_PER_MESSAGE = 1000
+HISTORY_MAX_TOTAL_CHARS = 4000
+
+
+def _format_history(history) -> str:
+    """把对话历史格式化为提示词文本。
+
+    history: [{"role": "user"|"assistant", "content": "..."}]；
+    只保留最近若干条并限制单条与总长度，空历史返回 "（无）"。
+    """
+    if not history:
+        return "（无）"
+    lines = []
+    for item in list(history)[-HISTORY_MAX_MESSAGES:]:
+        if not isinstance(item, dict):
+            continue
+        role = str(item.get("role", "user"))
+        content = str(item.get("content", "") or "").strip()
+        if not content:
+            continue
+        if len(content) > HISTORY_MAX_CHARS_PER_MESSAGE:
+            content = content[:HISTORY_MAX_CHARS_PER_MESSAGE] + "…"
+        label = "用户" if role == "user" else "助手"
+        lines.append(f"{label}：{content}")
+    # 从最近的消息向前累加，超过总长度上限即截断
+    kept = []
+    total = 0
+    for line in reversed(lines):
+        if total + len(line) + 1 > HISTORY_MAX_TOTAL_CHARS:
+            break
+        kept.append(line)
+        total += len(line) + 1
+    return "\n".join(reversed(kept)) or "（无）"
+
+
+def _normalize_chain_input(payload) -> dict:
+    """统一对话链输入：接受字符串或 {"question", "history"} 字典。"""
+    if isinstance(payload, str):
+        payload = {"question": payload}
+    if not isinstance(payload, dict):
+        payload = {"question": str(payload)}
+    return {
+        "question": str(payload.get("question", "") or ""),
+        "history_text": _format_history(payload.get("history")),
+    }
+
+
 @st.cache_resource(show_spinner="正在初始化对话链...")
 def get_rag_chain(_vectorstore, k: int):
-    """构建 RAG 对话链。
+    """构建 RAG 对话链（支持会话内多轮记忆）。
 
     vectorstore 参数加下划线前缀以跳过 hash；k 保留在缓存键中，
     这样侧边栏调整检索数量后会构建对应的 retriever。
+    链输入接受字符串或 {"question": ..., "history": [...]} 字典。
     """
     if not OPENAI_API_KEY:
         st.error("未配置 OPENAI_API_KEY，请在 .env 文件中设置。")
@@ -367,7 +417,7 @@ def get_rag_chain(_vectorstore, k: int):
 
     from langchain_openai import ChatOpenAI
     from langchain_core.prompts import ChatPromptTemplate
-    from langchain_core.runnables import RunnablePassthrough
+    from langchain_core.runnables import RunnableLambda
     from langchain_core.output_parsers import StrOutputParser
 
     llm = ChatOpenAI(
@@ -382,6 +432,10 @@ def get_rag_chain(_vectorstore, k: int):
 
     template = """你是一个个人知识库助手。请严格基于以下【参考资料】回答用户问题。
 如果资料中没有答案，请直说不知道，不要编造。
+请结合【对话历史】理解用户问题的上下文（如“它/这个”等指代前文的内容）。
+
+【对话历史】：
+{history}
 
 【参考资料】：
 {context}
@@ -391,7 +445,12 @@ def get_rag_chain(_vectorstore, k: int):
     prompt = ChatPromptTemplate.from_template(template)
 
     rag_chain = (
-        {"context": retriever | _format_docs, "question": RunnablePassthrough()}
+        RunnableLambda(_normalize_chain_input)
+        | {
+            "context": RunnableLambda(lambda data: data["question"]) | retriever | _format_docs,
+            "question": RunnableLambda(lambda data: data["question"]),
+            "history": RunnableLambda(lambda data: data["history_text"]),
+        }
         | prompt
         | llm
         | StrOutputParser()
@@ -589,8 +648,8 @@ def prepare_answer_context(vectorstore, question: str, k: int) -> dict:
     return {"mode": "web", "docs": docs}
 
 
-def build_web_answer_chain(question: str, search_results: list[dict]):
-    """构建基于网络搜索结果的流式回答链。"""
+def build_web_answer_chain(question: str, search_results: list[dict], history=None):
+    """构建基于网络搜索结果的流式回答链（可带对话历史）。"""
     from langchain_openai import ChatOpenAI
     from langchain_core.prompts import ChatPromptTemplate
     from langchain_core.runnables import RunnablePassthrough
@@ -605,7 +664,11 @@ def build_web_answer_chain(question: str, search_results: list[dict]):
         use_responses_api=False,  # 强制走 /chat/completions，兼容第三方 OpenAI 中转站
     )
     template = """你是一个联网搜索助手。请根据以下【网络搜索结果】回答用户问题。
+请结合【对话历史】理解用户问题的上下文。
 回答时用自然语言说明答案来源，并附上对应链接。若搜索结果无法回答问题，请直说。
+
+【对话历史】：
+{history}
 
 【网络搜索结果】：
 {context}
@@ -613,6 +676,7 @@ def build_web_answer_chain(question: str, search_results: list[dict]):
 用户问题：{question}
 """
     prompt = ChatPromptTemplate.from_template(template)
+    history_text = _format_history(history)
 
     def format_results(results: list[dict]) -> str:
         blocks = []
@@ -624,7 +688,11 @@ def build_web_answer_chain(question: str, search_results: list[dict]):
         return "\n\n".join(blocks)
 
     chain = (
-        {"context": lambda _input: format_results(search_results), "question": RunnablePassthrough()}
+        {
+            "context": lambda _input: format_results(search_results),
+            "question": RunnablePassthrough(),
+            "history": lambda _input: history_text,
+        }
         | prompt
         | llm
         | StrOutputParser()
@@ -1213,6 +1281,7 @@ def run_app():
     st.markdown(f'<p class="kb-input-hint">检索 {k} 个片段 · {escape(st.session_state.selected_embedding_model)} · {document_count} 份文档</p>', unsafe_allow_html=True)
 
     if prompt:
+        history = list(st.session_state.messages)
         st.chat_message("user", avatar=":material/account_circle:").markdown(prompt)
         st.session_state.messages.append({"role": "user", "content": prompt})
 
@@ -1228,14 +1297,14 @@ def run_app():
                     web_sources = web_search(prompt)
                     if web_sources:
                         st.markdown('<p class="kb-answer-label">正在基于网络搜索结果生成回答...</p>', unsafe_allow_html=True)
-                        response = st.write_stream(build_web_answer_chain(prompt, web_sources).stream(prompt))
+                        response = st.write_stream(build_web_answer_chain(prompt, web_sources, history).stream(prompt))
                         from_web = True
                     else:
                         logger.warning("联网搜索无结果，降级为知识库回答")
-                        response = st.write_stream(chain.stream(prompt))
+                        response = st.write_stream(chain.stream({"question": prompt, "history": history}))
                         references = get_source_references(vs, prompt, k)
                 else:
-                    response = st.write_stream(chain.stream(prompt))
+                    response = st.write_stream(chain.stream({"question": prompt, "history": history}))
                     references = get_source_references(vs, prompt, k)
                 if references:
                     st.markdown("<div class=\"kb-reference-list\">" + "".join(f"<span class=\"kb-reference\">:material/attach_file: {escape(item['source'])} · 片段 {item['chunk']}</span>" for item in references) + "</div>", unsafe_allow_html=True)

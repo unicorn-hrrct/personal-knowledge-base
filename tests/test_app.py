@@ -384,6 +384,51 @@ class TestRAGChain(unittest.TestCase):
         self.assertIs(chain_k2, chain_k2_again)
 
 
+class TestHistoryFormatting(unittest.TestCase):
+    """测试会话内多轮记忆的历史格式化。"""
+
+    def test_empty_history(self):
+        self.assertEqual(app._format_history(None), "（无）")
+        self.assertEqual(app._format_history([]), "（无）")
+
+    def test_formats_roles(self):
+        history = [
+            {"role": "user", "content": "我叫小明"},
+            {"role": "assistant", "content": "你好小明"},
+        ]
+        self.assertEqual(app._format_history(history), "用户：我叫小明\n助手：你好小明")
+
+    def test_skips_invalid_and_empty(self):
+        history = ["bad", {"role": "user", "content": "  "}, {"role": "user", "content": "有效内容"}]
+        self.assertEqual(app._format_history(history), "用户：有效内容")
+
+    def test_limits_message_count(self):
+        history = [{"role": "user", "content": f"消息{i}"} for i in range(20)]
+        text = app._format_history(history)
+        self.assertNotIn("消息0", text)
+        self.assertIn("消息19", text)
+        self.assertEqual(len(text.split("\n")), app.HISTORY_MAX_MESSAGES)
+
+    def test_truncates_long_message(self):
+        long_content = "字" * (app.HISTORY_MAX_CHARS_PER_MESSAGE + 100)
+        text = app._format_history([{"role": "user", "content": long_content}])
+        self.assertLessEqual(len(text), app.HISTORY_MAX_CHARS_PER_MESSAGE + 10)
+        self.assertTrue(text.endswith("…"))
+
+    def test_normalize_chain_input_accepts_string(self):
+        normalized = app._normalize_chain_input("问题")
+        self.assertEqual(normalized["question"], "问题")
+        self.assertEqual(normalized["history_text"], "（无）")
+
+    def test_normalize_chain_input_with_history(self):
+        normalized = app._normalize_chain_input({
+            "question": "它是什么？",
+            "history": [{"role": "user", "content": "介绍 Kotlin"}],
+        })
+        self.assertEqual(normalized["question"], "它是什么？")
+        self.assertEqual(normalized["history_text"], "用户：介绍 Kotlin")
+
+
 class TestSourceReferences(unittest.TestCase):
     """测试回答引用的来源信息。"""
 

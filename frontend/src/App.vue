@@ -203,6 +203,12 @@ async function sendQuestion(question = prompt.value) {
   const text = question.trim()
   if (!text || loading.value) return
 
+  // 会话内多轮记忆：把本次之前的历史消息（最近 12 条）随请求带给后端
+  const history = messages.value
+    .filter((message) => !message.pending && (message.content || message.webResult?.answer))
+    .slice(-12)
+    .map((message) => ({ role: message.role, content: message.content || message.webResult?.answer || '' }))
+
   prompt.value = ''
   messages.value.push({ id: crypto.randomUUID(), role: 'user', content: text })
   const answer = { id: crypto.randomUUID(), role: 'assistant', content: '', references: [], status: `正在检索 ${retrievalK.value} 个片段...`, pending: true, webResult: null }
@@ -214,7 +220,7 @@ async function sendQuestion(question = prompt.value) {
     const response = await fetch('/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ question: text, k: retrievalK.value, rerank: rerank.value }),
+      body: JSON.stringify({ question: text, k: retrievalK.value, rerank: rerank.value, history }),
     })
     if (!response.ok || !response.body) throw new Error('无法连接到知识库服务。')
 

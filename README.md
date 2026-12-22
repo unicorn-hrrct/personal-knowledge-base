@@ -8,6 +8,7 @@
 - **文档清洗管理**：入库自动执行两阶段清洗（文本规范化、噪声行过滤、短片段过滤、去重），提供按文档统计的清洗报告与一键重清洗
 - **混合检索服务**：向量检索 + Okapi BM25 关键词检索经 RRF 融合，支持启发式轻量重排、按文档类型过滤，返回分数与耗时
 - **检索评测与日志**：hit-rate@k / MRR@k 评测（内置样例评测集）、检索日志（内存环形缓冲 + jsonl 持久化）
+- **会话内多轮记忆**：同一会话自动携带最近 12 条历史消息参与回答（支持指代与追问）；历史随请求由前端传给 `/api/chat`，提示词注入前做长度限制
 - **联网搜索回退**：知识库资料不足时自动联网搜索并流式回答，确认后可一键保存回知识库
 - **双主题现代化 UI**：Vue 3 前端（对话 / 文档库 / 检索测试 / 检索服务 / 清洗管理 / 设置六个视图），支持深色/浅色主题；`app.py` 保留 Streamlit 过渡界面
 
@@ -50,7 +51,7 @@ RAG 配置集中在 `.env`（模板见 `.env.example`）：
 - `POST /api/documents` 以 `multipart/form-data` 的 `files` 字段导入文档
 - `POST /api/rebuild` 重建 Chroma 索引
 - `POST /api/search` 检索：`{ "query", "k", "hybrid", "rerank", "extensions" }`，返回 `hits`（content/source/score/origin）、`method`、`elapsed_ms`，并保留兼容字段 `references`
-- `POST /api/chat` Server-Sent Events 流式回答与来源引用
+- `POST /api/chat` Server-Sent Events 流式回答与来源引用；请求体 `{ "question", "k", "rerank", "history" }`，`history` 为最近对话消息 `[{"role": "user"|"assistant", "content": "..."}]`（会话内多轮记忆）
 - `POST /api/web-search/save` 将确认的联网问答保存入库（`{ "question", "answer", "sources" }`）
 - `GET /api/cleaning/report` 最近一次清洗报告（首次建库前 `report: null`）
 - `GET /api/cleaning/rules` 入库时应用的清洗规则说明

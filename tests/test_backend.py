@@ -70,10 +70,54 @@ class FakeStreamChain:
 class TestWebSearchEndpoints(unittest.TestCase):
     """测试联网搜索相关端点。"""
 
-    def _chat_events(self, client, question="问题", k=3):
-        with client.stream("POST", "/api/chat", json={"question": question, "k": k}) as response:
+    def _chat_events(self, client, question="问题", k=3, history=None):
+        payload = {"question": question, "k": k}
+        if history is not None:
+            payload["history"] = history
+        with client.stream("POST", "/api/chat", json=payload) as response:
             body = "".join(response.iter_text())
         return [json.loads(line[6:]) for line in body.strip().split("\n\n") if line.startswith("data: ")]
+
+    def test_chat_passes_history_to_chain(self):
+        """会话历史应随问题一起传给对话链（会话内多轮记忆）。"""
+        recorded = {}
+
+        class RecordingChain:
+            def stream(self, payload):
+                recorded["payload"] = payload
+                yield "好的"
+
+        vectorstore = MagicMock()
+        history = [
+            {"role": "user", "content": "介绍一下 Kotlin"},
+            {"role": "assistant", "content": "Kotlin 是一门 JVM 语言"},
+        ]
+        with patch("backend._vectorstore", return_value=vectorstore), \
+             patch("backend.rag.get_rag_chain", return_value=RecordingChain()), \
+             patch("backend.rag.prepare_answer_context", return_value={"mode": "rag", "docs": []}), \
+             patch("backend.rag.get_source_references", return_value=[]):
+            with TestClient(backend.api) as client:
+                events = self._chat_events(client, "它有什么特点？", history=history)
+
+        self.assertIn("done", [event["type"] for event in events])
+        self.assertEqual(recorded["payload"]["question"], "它有什么特点？")
+        self.assertEqual(recorded["payload"]["history"], history)
+
+    def test_chat_web_chain_receives_history(self):
+        """联网回答链也应收到会话历史。"""
+        vectorstore = MagicMock()
+        history = [{"role": "user", "content": "前文"}]
+        search_results = [{"title": "T", "link": "https://a.com", "snippet": "S"}]
+        with patch("backend._vectorstore", return_value=vectorstore), \
+             patch("backend.rag.get_rag_chain", return_value=FakeStreamChain()), \
+             patch("backend.rag.prepare_answer_context", return_value={"mode": "web", "docs": []}), \
+             patch("backend.rag.web_search", return_value=search_results), \
+             patch("backend.rag.build_web_answer_chain", return_value=FakeStreamChain()) as mock_build:
+            with TestClient(backend.api) as client:
+                events = self._chat_events(client, "追问", history=history)
+
+        mock_build.assert_called_once_with("追问", search_results, history)
+        self.assertIn("web_result", [event["type"] for event in events])
 
     def test_chat_web_mode_emits_web_result(self):
         vectorstore = MagicMock()

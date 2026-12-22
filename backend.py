@@ -20,6 +20,8 @@ class ChatRequest(BaseModel):
     question: str = Field(min_length=1, max_length=8000)
     k: int = Field(default=3, ge=1, le=20)
     rerank: bool = True
+    # 会话内多轮记忆：前端传入的历史消息 [{"role": "user"|"assistant", "content": "..."}]
+    history: list[dict] = Field(default_factory=list)
 
 
 class SearchRequest(BaseModel):
@@ -211,6 +213,8 @@ def chat(request: ChatRequest):
     except SystemExit as error:
         raise HTTPException(status_code=503, detail="未配置聊天模型。") from error
 
+    chat_input = {"question": request.question, "history": request.history}
+
     def event_stream():
         yield f"data: {json.dumps({'type': 'status', 'message': f'正在检索 {request.k} 个片段...'}, ensure_ascii=False)}\n\n"
         try:
@@ -221,20 +225,20 @@ def chat(request: ChatRequest):
                 if not results:
                     # 搜索失败或无结果：降级为普通知识库回答
                     logger.warning("联网搜索无结果，降级为知识库回答")
-                    for token in chain.stream(request.question):
+                    for token in chain.stream(chat_input):
                         yield f"data: {json.dumps({'type': 'token', 'content': token}, ensure_ascii=False)}\n\n"
                     references = rag.get_source_references(vectorstore, request.question, request.k)
                     yield f"data: {json.dumps({'type': 'sources', 'references': references}, ensure_ascii=False)}\n\n"
                 else:
                     yield f"data: {json.dumps({'type': 'status', 'message': '正在基于网络搜索结果生成回答...'}, ensure_ascii=False)}\n\n"
-                    web_chain = rag.build_web_answer_chain(request.question, results)
+                    web_chain = rag.build_web_answer_chain(request.question, results, request.history)
                     answer_parts = []
                     for token in web_chain.stream(request.question):
                         answer_parts.append(token)
                         yield f"data: {json.dumps({'type': 'token', 'content': token}, ensure_ascii=False)}\n\n"
                     yield f"data: {json.dumps({'type': 'web_result', 'question': request.question, 'answer': ''.join(answer_parts), 'sources': results}, ensure_ascii=False)}\n\n"
             else:
-                for token in chain.stream(request.question):
+                for token in chain.stream(chat_input):
                     yield f"data: {json.dumps({'type': 'token', 'content': token}, ensure_ascii=False)}\n\n"
                 references = rag.get_source_references(vectorstore, request.question, request.k)
                 yield f"data: {json.dumps({'type': 'sources', 'references': references}, ensure_ascii=False)}\n\n"
