@@ -376,6 +376,7 @@ def get_rag_chain(_vectorstore, k: int):
         openai_api_base=OPENAI_API_BASE,
         openai_api_key=OPENAI_API_KEY,
         streaming=True,
+        use_responses_api=False,  # 强制走 /chat/completions，兼容第三方 OpenAI 中转站
     )
     retriever = _make_hybrid_retriever(_vectorstore, k)
 
@@ -538,6 +539,7 @@ def _llm_has_enough_context(docs, question: str) -> bool:
             max_tokens=5,
             openai_api_base=OPENAI_API_BASE,
             openai_api_key=OPENAI_API_KEY,
+            use_responses_api=False,  # 强制走 /chat/completions，兼容第三方 OpenAI 中转站
         )
         prompt = ChatPromptTemplate.from_template(
             "判断以下【参考资料】是否足以回答【用户问题】。\n"
@@ -600,6 +602,7 @@ def build_web_answer_chain(question: str, search_results: list[dict]):
         openai_api_base=OPENAI_API_BASE,
         openai_api_key=OPENAI_API_KEY,
         streaming=True,
+        use_responses_api=False,  # 强制走 /chat/completions，兼容第三方 OpenAI 中转站
     )
     template = """你是一个联网搜索助手。请根据以下【网络搜索结果】回答用户问题。
 回答时用自然语言说明答案来源，并附上对应链接。若搜索结果无法回答问题，请直说。

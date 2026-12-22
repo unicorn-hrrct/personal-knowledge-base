@@ -26,7 +26,7 @@ docx2txt>=0.8     # Docx2txtLoader（Word .docx 文本提取）
 # 联网搜索（知识库资料不足时自动搜索）
 duckduckgo-search>=6.0
 # MCP 搜索服务器（自建 Bing 搜索，默认实现）
-mcp>=1.0
+mcp>=1.0,<2
 langchain-mcp-adapters>=0.1.0
 
 # 本地嵌入模型（通过 ModelScope 下载，由 sentence-transformers 推理）
