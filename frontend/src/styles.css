@@ -77,7 +77,12 @@ small { color: var(--muted); font-size: 11px; }
 /* ---------- 布局 ---------- */
 .app-shell { display: grid; grid-template-columns: 250px minmax(0, 1fr); min-height: 100dvh; }
 
-.sidebar { padding: 20px 14px; border-right: 1px solid var(--border); background: var(--surface); }
+/* 侧边栏固定在视口：内容区滚动时保持不动；内容过长时在自身内部滚动 */
+.sidebar {
+  position: sticky; top: 0; align-self: start;
+  height: 100dvh; overflow-y: auto; overscroll-behavior: contain;
+  padding: 20px 14px; border-right: 1px solid var(--border); background: var(--surface);
+}
 
 .workspace {
   display: flex; flex-direction: column; min-width: 0;
@@ -395,7 +400,7 @@ small { color: var(--muted); font-size: 11px; }
 /* ---------- 响应式 ---------- */
 @media (max-width: 760px) {
   .app-shell { display: block; }
-  .sidebar { border-right: 0; border-bottom: 1px solid var(--border); }
+  .sidebar { position: static; height: auto; overflow: visible; border-right: 0; border-bottom: 1px solid var(--border); }
   .brand { margin-bottom: 14px; }
   .sidebar nav { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
   .nav-item { justify-content: center; padding: 4px; font-size: 11px; }
