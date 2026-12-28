@@ -191,6 +191,15 @@ class TestHybridSearch(unittest.TestCase):
         self.assertEqual(set(sources), {"10_performance.md", "02_kotlin_basics.md"})
         self.assertEqual(len(sources), len(set(sources)))
 
+    def test_hybrid_search_auto_cap_scales_with_k(self):
+        """max_per_source 为 None 时按 k 自适应：k=3 → 1 条/来源，k=6 → 3 条/来源。"""
+        docs = [(f"性能优化建议{i}", "10_performance.md") for i in range(5)] + [("其他内容", "02_kotlin_basics.md")]
+        vs = FakeVectorstore(docs)
+        r3 = retrieval.hybrid_search(vs, "性能优化", k=3, hybrid=False, rerank=False)
+        self.assertEqual(sum(1 for h in r3["hits"] if h["source"] == "10_performance.md"), 1)
+        r6 = retrieval.hybrid_search(vs, "性能优化", k=6, hybrid=False, rerank=False)
+        self.assertEqual(sum(1 for h in r6["hits"] if h["source"] == "10_performance.md"), 3)
+
 
 class TestEvaluateRetrieval(unittest.TestCase):
     def test_metrics(self):

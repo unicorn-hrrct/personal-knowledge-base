@@ -258,12 +258,13 @@ def hybrid_search(
     hybrid: bool = True,
     rerank: bool = True,
     extensions: list[str] | None = None,
-    max_per_source: int = 1,
+    max_per_source: int | None = None,
 ) -> dict:
     """混合检索主入口。
 
     流程：向量召回（k*2）→ 可选 BM25 召回 + RRF 融合 → 可选启发式重排
-    → 扩展名过滤 → 来源多样化（同一来源最多 max_per_source 条）→ 截断 k。返回：
+    → 扩展名过滤 → 来源多样化（同一来源最多 max_per_source 条）→ 截断 k。
+    max_per_source 为 None 时按 k 自适应（max(1, k // 2)），传 0 关闭多样化。返回：
     {
       "query", "k", "method", "elapsed_ms",
       "hits": [{"content", "source", "metadata", "score", "retrieval_score", "origin"}],
@@ -308,9 +309,10 @@ def hybrid_search(
             if Path(hit["source"]).suffix.lower() in allowed
         ]
 
-    # 来源多样化：同一来源最多保留 max_per_source 条，避免单个文档占满 top-k
-    if hits:
-        hits = diversify_by_source(hits, max_per_source)
+    # 来源多样化：同一来源不超过上限（None 时按 k 自适应：小 k 更严，大 k 允许同源多段）
+    limit_per_source = max(1, k // 2) if max_per_source is None else max_per_source
+    if hits and limit_per_source > 0:
+        hits = diversify_by_source(hits, limit_per_source)
 
     hits = hits[:k]
     elapsed_ms = round((time.perf_counter() - started) * 1000, 1)
