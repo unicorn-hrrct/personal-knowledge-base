@@ -27,7 +27,7 @@ Vue 3 前端 + FastAPI 后端 + LangChain / Chroma，内置文档清洗管理、
 | 文档解析 | `pypdf`（PDF）、`docx2txt`（Word）、`TextLoader`（md / txt）、PyMuPDF + RapidOCR（扫描版 PDF OCR） |
 | 检索 | 自研 BM25 + RRF + 启发式重排 + 评测（`retrieval.py`，纯标准库） |
 | 联网搜索 | MCP（`mcp` + `langchain-mcp-adapters`，自建 Bing 搜索服务器） |
-| 测试 | `unittest`（115 个用例） |
+| 测试 | `unittest`（119 个用例） |
 
 ## 架构
 
@@ -196,10 +196,10 @@ venv\Scripts\python.exe start.py
 ## 测试
 
 ```bash
-venv\Scripts\python.exe -m unittest tests.test_app tests.test_backend tests.test_cleaning tests.test_retrieval tests.test_search_server
+venv\Scripts\python.exe -m unittest tests.test_app tests.test_backend tests.test_cleaning tests.test_retrieval tests.test_ocr tests.test_search_server
 ```
 
-115 个单元测试，覆盖配置、文档加载与清洗、检索（BM25 / RRF / 重排 / 评测 / 日志）、后端端点、SSE / MCP 等。`cleaning.py` 与 `retrieval.py` 为纯标准库实现，不依赖第三方库即可独立运行测试。
+119 个单元测试，覆盖配置、文档加载与清洗、检索（BM25 / RRF / 重排 / 评测 / 日志）、OCR（扫描版 PDF 识别与缓存）、后端端点、SSE / MCP 等。`cleaning.py` 与 `retrieval.py` 为纯标准库实现，不依赖第三方库即可独立运行测试。
 
 ## 项目结构
 
@@ -208,12 +208,14 @@ venv\Scripts\python.exe -m unittest tests.test_app tests.test_backend tests.test
 | `backend.py` | FastAPI 应用入口（Vue 前端的 API 服务） |
 | `app.py` | RAG 核心：加载/索引/对话链/联网搜索/记忆（含 Streamlit 过渡界面） |
 | `cleaning.py` | 文档清洗管道（纯标准库） |
+| `ocr.py` | 扫描版 PDF 的 OCR 预处理（PyMuPDF + RapidOCR，可选依赖） |
 | `retrieval.py` | 混合检索 / 重排 / 评测 / 日志（纯标准库） |
 | `frontend/` | Vue 3 前端（`App.vue`、`styles.css`、`markdown.js`） |
 | `mcp_servers/` | 自建 Bing 搜索 MCP 服务器 |
 | `docs/` | 知识库源文档 |
-| `tests/` | 单元测试 |
+| `tests/` | 单元测试（含 `test_ocr.py` 扫描版 PDF 识别测试） |
 | `start.py` | 一键启动 FastAPI + Vite |
+| `AGENTS.md` | 项目约定（对话结束后推送 GitHub、改动需同步更新 README） |
 | `reports/` | 清洗报告与检索日志（运行时生成，已忽略） |
 | `chroma_db/` / `models/` | 向量库与模型缓存（运行时生成，已忽略） |
 
