@@ -21,6 +21,7 @@ import streamlit as st
 
 # 文档清洗与检索服务（纯标准库实现，详见 cleaning.py / retrieval.py）
 import cleaning
+import ocr
 import retrieval
 
 # 注意：重型第三方库（langchain_* 子模块，本机实测单个导入需 7~13 秒）
@@ -175,6 +176,22 @@ def _document_loader_registry() -> dict:
     return registry
 
 
+def _ocr_fallback_pdf(file_path: str, rel_path: str) -> list:
+    """扫描版 PDF（无文本层）的 OCR 回退：依赖可用时识别文字，否则返回空列表。"""
+    if not ocr.available():
+        logger.info(f"{rel_path} 无文本层；未安装 OCR 依赖（pymupdf / rapidocr-onnxruntime），跳过")
+        return []
+    try:
+        logger.info(f"{rel_path} 无文本层，正在进行 OCR 识别（扫描版 PDF 较慢，请稍候）...")
+        documents = ocr.ocr_pdf_documents(file_path, source=rel_path)
+        if documents:
+            logger.info(f"OCR 识别完成: {rel_path}，共 {len(documents)} 页")
+        return documents
+    except Exception as error:  # noqa: BLE001 - OCR 失败不应阻断整库加载
+        logger.warning(f"{rel_path} OCR 识别失败: {error}")
+        return []
+
+
 def _load_documents() -> list:
     """递归加载 docs/ 目录下所有支持的文档（Markdown/Word/PDF/纯文本，支持子目录）。"""
     loaders = _document_loader_registry()
@@ -199,6 +216,9 @@ def _load_documents() -> list:
                 loaded = [document for document in loaded if document.page_content.strip()]
                 # 在 metadata 中加入相对路径，便于溯源（覆盖加载器写入的绝对路径）
                 rel_path = os.path.relpath(file_path, DOCS_DIR)
+                if not loaded and ext == ".pdf":
+                    # 扫描版 PDF（无文本层）尝试 OCR 识别
+                    loaded = _ocr_fallback_pdf(file_path, rel_path)
                 if not loaded:
                     logger.warning(f"未从 {rel_path} 提取到可切分文本")
                     continue

@@ -23,6 +23,10 @@ chromadb>=0.4.0
 pypdf>=5.0.0      # PyPDFLoader（PDF 文本提取）
 docx2txt>=0.8     # Docx2txtLoader（Word .docx 文本提取）
 
+# 扫描版 PDF 的 OCR 预处理（可选：缺少时自动跳过 OCR）
+pymupdf>=2.0.0              # PDF 页面渲染为图片
+rapidocr-onnxruntime>=1.4.0 # 中英文 OCR（onnxruntime 推理，自带模型）
+
 # 联网搜索（知识库资料不足时自动搜索）
 duckduckgo-search>=6.0
 # MCP 搜索服务器（自建 Bing 搜索，默认实现）

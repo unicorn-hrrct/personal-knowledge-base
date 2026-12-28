@@ -6,7 +6,7 @@ Vue 3 前端 + FastAPI 后端 + LangChain / Chroma，内置文档清洗管理、
 
 ## 功能特性
 
-- **多格式文档解析**：支持 Markdown（`.md`）、纯文本（`.txt`）、PDF（`.pdf`）、Word（`.docx`），递归扫描 `docs/` 子目录自动入库
+- **多格式文档解析**：支持 Markdown（`.md`）、纯文本（`.txt`）、PDF（`.pdf`）、Word（`.docx`），递归扫描 `docs/` 子目录自动入库；**扫描版 PDF 自动 OCR**（PyMuPDF 渲染 + RapidOCR 识别，结果缓存）
 - **文档清洗管理**：入库自动执行两阶段清洗（文本规范化、噪声行过滤、短片段过滤、去重），产出按文档统计的清洗报告，支持一键重清洗
 - **混合检索**：向量检索 + 自研 Okapi BM25 关键词检索，用 RRF（Reciprocal Rank Fusion）按排名融合
 - **启发式重排与来源多样化**：按查询词覆盖率、词密度、来源匹配做本地重排；同一来源的片段数量受限（按 k 自适应），避免单个文档占满结果
@@ -24,7 +24,7 @@ Vue 3 前端 + FastAPI 后端 + LangChain / Chroma，内置文档清洗管理、
 | 后端 | FastAPI、Uvicorn、Pydantic（REST + SSE） |
 | RAG | LangChain（Loader / TextSplitter / PromptTemplate / Runnable）、Chroma 向量库 |
 | 模型 | 对话：OpenAI 兼容 API（`ChatOpenAI`）；嵌入：本地 ModelScope `bge-small-zh-v1.5`（sentence-transformers）或 OpenAI 兼容 API |
-| 文档解析 | `pypdf`（PDF）、`docx2txt`（Word）、`TextLoader`（md / txt） |
+| 文档解析 | `pypdf`（PDF）、`docx2txt`（Word）、`TextLoader`（md / txt）、PyMuPDF + RapidOCR（扫描版 PDF OCR） |
 | 检索 | 自研 BM25 + RRF + 启发式重排 + 评测（`retrieval.py`，纯标准库） |
 | 联网搜索 | MCP（`mcp` + `langchain-mcp-adapters`，自建 Bing 搜索服务器） |
 | 测试 | `unittest`（115 个用例） |
@@ -115,7 +115,7 @@ venv\Scripts\python.exe start.py
 - `01_android_overview.md` ～ `14_best_practices.md`：Android 开发系列（Kotlin、Compose、架构组件、性能优化、测试、Gradle 等）
 - `运维知识手册.md`：运维基础（Linux 排查、监控告警、发布回滚、备份、K8s、安全、故障处理五步法）
 - `运维故障案例集.md`：9 个典型故障案例（磁盘写满、OOM、CPU 100%、连接池耗尽、Nginx 502、证书过期、CrashLoopBackOff 等）
-- `01+数据通信和网络参考模型（三色笔记）.pdf`、`网络学习——行业术语英文简写对照表.pdf`：扫描版 PDF（无文本层，不会被索引）
+- `01+数据通信和网络参考模型（三色笔记）.pdf`、`网络学习——行业术语英文简写对照表.pdf`：扫描版 PDF（无文本层，入库时自动 OCR 识别文字）
 - `联网搜索/`：联网搜索保存的问答文档（如 `2026-12-28-Nginx-502-排查步骤.md`）
 
 投放自己的文档：直接放到 `docs/` 下任意子目录，或在界面点击「导入文档」/「重新加载知识库」。
@@ -142,6 +142,13 @@ venv\Scripts\python.exe start.py
 | GET | `/api/retrieval/logs?limit=50` | 最近检索日志 |
 
 ## 核心设计
+
+### 扫描版 PDF 的 OCR 预处理（`ocr.py`，可选依赖）
+
+- **触发时机**：`.pdf` 用 `pypdf` 提取不到文本时自动走 OCR 回退（带文本层的普通 PDF 不受影响）
+- **流程**：PyMuPDF 把每页渲染为图片（150 dpi）→ RapidOCR（onnxruntime 推理，自带中英文模型）识别 → 每页生成 Document 进入常规清洗 / 切分流程
+- **缓存**：识别结果按 PDF 内容哈希缓存在 `reports/ocr_cache/`，重建索引时不重复识别
+- **降级**：未安装 `pymupdf` / `rapidocr-onnxruntime` 时跳过并记录日志；OCR 失败不影响其他文档入库
 
 ### 文档清洗（`cleaning.py`，纯标准库）
 
@@ -212,8 +219,8 @@ venv\Scripts\python.exe -m unittest tests.test_app tests.test_backend tests.test
 
 ## 常见问题
 
-**扫描版 PDF 没有内容？**
-无文本层的 PDF（图片扫描件）无法提取文本，需先 OCR 再入库；可在清洗管理页查看各文档保留片段数确认。
+**扫描版 PDF 怎么处理？**
+无文本层（图片扫描件）的 PDF 入库时会自动 OCR：PyMuPDF 渲染页面 → RapidOCR 识别文字（中英文模型随 pip 安装，无需外部软件）。首次识别较慢（约数秒/页），结果按文件内容哈希缓存到 `reports/ocr_cache/`，后续建库直接复用。若未安装 `pymupdf` / `rapidocr-onnxruntime`，对应 PDF 会被跳过并记录日志。
 
 **聊天返回 404「该模型不存在或已下线」？**
 中转站上的模型可能已下线：用 `GET {OPENAI_API_BASE}/models` 查看可用模型并更新 `.env` 的 `CHAT_MODEL`。项目已强制走 `/chat/completions` 接口以兼容常见中转站。
@@ -236,7 +243,7 @@ uv pip install --reinstall --link-mode=copy --python venv/Scripts/python.exe -r 
 
 ## 已知限制
 
-- 扫描版 PDF 不支持（需 OCR）；旧版 Word `.doc`（97-2003）不支持，请另存为 `.docx`
+- 扫描版 PDF 依赖 OCR 识别（较慢、识别率受图片清晰度影响）；旧版 Word `.doc`（97-2003）不支持，请另存为 `.docx`
 - 无用户与权限体系（单用户本地使用场景）
 - 评测样例为内置 24 条，非大规模人工标注集
 - 向量库为本地 Chroma（生产可替换为 Elasticsearch / Milvus）
