@@ -235,6 +235,21 @@ def _normalize_extensions(extensions) -> set[str]:
     return normalized
 
 
+def diversify_by_source(hits: list[dict], max_per_source: int = 1) -> list[dict]:
+    """同一来源最多保留 max_per_source 条（保持原顺序），避免单个文档占满 top-k。"""
+    if max_per_source <= 0:
+        return hits
+    counts: dict[str, int] = {}
+    kept: list[dict] = []
+    for hit in hits:
+        source = str(hit.get("source", ""))
+        if counts.get(source, 0) >= max_per_source:
+            continue
+        counts[source] = counts.get(source, 0) + 1
+        kept.append(hit)
+    return kept
+
+
 def hybrid_search(
     vectorstore,
     query: str,
@@ -243,11 +258,12 @@ def hybrid_search(
     hybrid: bool = True,
     rerank: bool = True,
     extensions: list[str] | None = None,
+    max_per_source: int = 1,
 ) -> dict:
     """混合检索主入口。
 
     流程：向量召回（k*2）→ 可选 BM25 召回 + RRF 融合 → 可选启发式重排
-    → 扩展名过滤 → 截断 k。返回：
+    → 扩展名过滤 → 来源多样化（同一来源最多 max_per_source 条）→ 截断 k。返回：
     {
       "query", "k", "method", "elapsed_ms",
       "hits": [{"content", "source", "metadata", "score", "retrieval_score", "origin"}],
@@ -291,6 +307,10 @@ def hybrid_search(
             hit for hit in hits
             if Path(hit["source"]).suffix.lower() in allowed
         ]
+
+    # 来源多样化：同一来源最多保留 max_per_source 条，避免单个文档占满 top-k
+    if hits:
+        hits = diversify_by_source(hits, max_per_source)
 
     hits = hits[:k]
     elapsed_ms = round((time.perf_counter() - started) * 1000, 1)

@@ -166,6 +166,31 @@ class TestHybridSearch(unittest.TestCase):
         self.assertIn("elapsed_ms", result)
         self.assertGreaterEqual(result["elapsed_ms"], 0)
 
+    def test_diversify_by_source_unit(self):
+        hits = [
+            {"source": "a.md", "score": 0.9},
+            {"source": "a.md", "score": 0.8},
+            {"source": "b.md", "score": 0.7},
+        ]
+        self.assertEqual(
+            [h["source"] for h in retrieval.diversify_by_source(hits)],
+            ["a.md", "b.md"],
+        )
+        self.assertEqual(len(retrieval.diversify_by_source(hits, 2)), 3)
+        self.assertEqual(retrieval.diversify_by_source(hits, 0), hits)
+
+    def test_hybrid_search_limits_same_source(self):
+        """同一来源的多个片段不应占满 top-k（来源多样化）。"""
+        docs = [
+            ("Android 性能优化建议一", "10_performance.md"),
+            ("Android 性能优化建议二", "10_performance.md"),
+            ("Kotlin 协程基础语法", "02_kotlin_basics.md"),
+        ]
+        result = retrieval.hybrid_search(FakeVectorstore(docs), "性能优化", k=3, hybrid=True, rerank=False)
+        sources = [hit["source"] for hit in result["hits"]]
+        self.assertEqual(set(sources), {"10_performance.md", "02_kotlin_basics.md"})
+        self.assertEqual(len(sources), len(set(sources)))
+
 
 class TestEvaluateRetrieval(unittest.TestCase):
     def test_metrics(self):
