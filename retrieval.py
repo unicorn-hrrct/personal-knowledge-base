@@ -28,16 +28,39 @@ _TOKEN_RE = re.compile(r"[A-Za-z0-9]+|[\u4e00-\u9fff]+")
 _RRF_K = 60
 
 # ---------- 评测样例（基于 docs/ 内置文档，可在检索服务视图中一键运行） ----------
+# 设计原则：
+# - 覆盖 docs/ 下全部可检索文档（Android 系列 14 篇 + 运维知识手册/故障案例集 + 联网搜索文档）
+# - 问题类型多样：直接提问、专业术语、跨文档多来源（relevant_sources 可多个）、口语化同义改写
+# - 注意：docs/ 下两份网络学习 PDF 为扫描版（无文本层），未进入索引，不作为评测来源
 SAMPLE_EVAL_CASES = [
+    # —— Android 系列：基础直问 ——
     {"query": "Android 应用开发的核心组件有哪些？", "relevant_sources": ["01_android_overview.md"]},
-    {"query": "如何提升 Android 应用的性能？", "relevant_sources": ["10_performance.md"]},
-    {"query": "Kotlin 基础语法怎么学？", "relevant_sources": ["02_kotlin_basics.md"]},
+    {"query": "Kotlin 的空安全是怎么实现的？", "relevant_sources": ["02_kotlin_basics.md"]},
     {"query": "Activity 的生命周期回调有哪些？", "relevant_sources": ["03_activity_fragment_lifecycle.md"]},
+    {"query": "Android 有哪两种 UI 开发方式？", "relevant_sources": ["04_ui_development.md"]},
     {"query": "Jetpack Compose 是什么？", "relevant_sources": ["05_jetpack_compose.md"]},
+    {"query": "MVVM 架构和 Repository 模式怎么用？", "relevant_sources": ["06_architecture_components.md"]},
     {"query": "Android 数据存储有哪些方案？", "relevant_sources": ["07_data_storage.md"]},
     {"query": "Android 网络请求怎么做？", "relevant_sources": ["08_networking.md"]},
-    {"query": "如何用 Gradle 构建项目？", "relevant_sources": ["12_build_system_gradle.md"]},
+    {"query": "Android 后台任务有哪些实现方式？", "relevant_sources": ["09_background_processing.md"]},
+    {"query": "如何提升 Android 应用的性能？", "relevant_sources": ["10_performance.md"]},
     {"query": "Android 单元测试怎么做？", "relevant_sources": ["11_testing.md"]},
+    {"query": "如何用 Gradle 构建项目？", "relevant_sources": ["12_build_system_gradle.md"]},
+    {"query": "Android 常用的第三方库有哪些？", "relevant_sources": ["13_common_libraries.md"]},
+    {"query": "Android 开发有哪些最佳实践？", "relevant_sources": ["14_best_practices.md"]},
+    # —— 运维知识 / 故障案例（新增文档）——
+    {"query": "运维故障处理的五步法是什么？", "relevant_sources": ["运维知识手册.md"]},
+    {"query": "监控告警的黄金四指标是什么？", "relevant_sources": ["运维知识手册.md"]},
+    {"query": "服务器磁盘写满导致服务不可用，怎么排查？", "relevant_sources": ["运维故障案例集.md"]},
+    {"query": "Kubernetes Pod 一直 CrashLoopBackOff 怎么处理？", "relevant_sources": ["运维故障案例集.md"]},
+    {"query": "HTTPS 证书过期有什么现象，怎么预防？", "relevant_sources": ["运维故障案例集.md"]},
+    # —— 跨文档 / 多来源 ——
+    {"query": "Nginx 502 排查步骤", "relevant_sources": ["运维故障案例集.md", "联网搜索/2026-12-28-Nginx-502-排查步骤.md"]},
+    {"query": "Room 数据库在数据存储和架构组件里怎么用？", "relevant_sources": ["07_data_storage.md", "06_architecture_components.md"]},
+    # —— 口语化改写 / 同义提问 ——
+    {"query": "手机 App 内存泄漏和卡顿怎么优化？", "relevant_sources": ["10_performance.md"]},
+    {"query": "App 退到后台之后任务怎么保证可靠执行？", "relevant_sources": ["09_background_processing.md"]},
+    {"query": "用 Retrofit 和 OkHttp 做网络请求、解析 JSON", "relevant_sources": ["08_networking.md", "13_common_libraries.md"]},
 ]
 
 
