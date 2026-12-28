@@ -424,6 +424,10 @@ small { color: var(--muted); font-size: 11px; }
 .hit-row { padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface-soft); }
 .hit-head { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .hit-score { color: var(--muted); font-size: 11px; }
+.hit-head.mcp-head { justify-content: flex-start; }
+.hit-link { color: var(--text); font-size: 13px; font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+.hit-link:hover { color: var(--primary-strong); text-decoration: underline; }
+.hit-url { overflow-wrap: anywhere; }
 .hit-content { margin: 0; color: var(--text); font-size: 12px; line-height: 1.6; white-space: pre-wrap; }
 .eval-actions { display: flex; gap: 8px; margin-top: 10px; }
 .eval-details { display: grid; gap: 6px; margin-top: 14px; }

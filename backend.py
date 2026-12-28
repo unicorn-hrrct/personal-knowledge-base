@@ -45,6 +45,15 @@ class SaveWebResultRequest(BaseModel):
     sources: list[dict] = Field(default_factory=list)
 
 
+class WebSearchRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=2000)
+
+
+class SaveWebSearchRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=2000)
+    results: list[dict] = Field(default_factory=list)
+
+
 def _vectorstore():
     try:
         return rag.get_vectorstore()
@@ -262,3 +271,32 @@ def save_web_result(request: SaveWebResultRequest):
         logger.exception("保存联网搜索结果失败")
         raise HTTPException(status_code=503, detail=f"保存失败：{error}") from error
     return {"filename": filename, "message": f"已保存到知识库：{filename}"}
+
+
+@api.post("/api/web-search")
+def web_search(request: WebSearchRequest):
+    """通过 MCP 搜索服务器联网搜索，返回 [{title, link, snippet}]。"""
+    results = rag.web_search(request.query)
+    return {"query": request.query, "results": results}
+
+
+@api.post("/api/web-search/save-results")
+def save_web_search_results(request: SaveWebSearchRequest):
+    """把一次 MCP 搜索的结果直接格式化并保存到知识库（docs/联网搜索/ 并增量索引）。"""
+    if not request.results:
+        raise HTTPException(status_code=400, detail="没有可保存的搜索结果。")
+    answer_lines = []
+    for index, item in enumerate(request.results, start=1):
+        title = item.get("title") or "无标题"
+        link = item.get("link", "")
+        snippet = item.get("snippet", "")
+        answer_lines.append(f"{index}. {title}\n链接：{link}\n摘要：{snippet}".strip())
+    answer = "\n\n".join(answer_lines)
+    try:
+        filename = rag.save_web_result_to_knowledge_base(request.query, answer, request.results)
+    except SystemExit as error:
+        raise HTTPException(status_code=503, detail="知识库尚未就绪，请先导入文档。") from error
+    except Exception as error:
+        logger.exception("保存联网搜索结果失败")
+        raise HTTPException(status_code=503, detail=f"保存失败：{error}") from error
+    return {"filename": filename, "message": f"已添加到知识库：{filename}"}

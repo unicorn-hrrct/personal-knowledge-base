@@ -114,6 +114,52 @@ async function loadLogs() {
   }
 }
 
+// ---------- 联网搜索（MCP） ----------
+const mcpQuery = ref('')
+const mcpResults = ref([])
+const mcpLoading = ref(false)
+const mcpSaving = ref(false)
+const mcpNotice = ref('')
+
+async function runMcpSearch() {
+  if (!mcpQuery.value.trim() || mcpLoading.value) return
+  mcpLoading.value = true
+  mcpNotice.value = ''
+  try {
+    const result = await request('/api/web-search', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: mcpQuery.value }),
+    })
+    mcpResults.value = result.results || []
+    if (!mcpResults.value.length) mcpNotice.value = '未找到搜索结果。'
+  } catch (error) {
+    mcpNotice.value = error.message
+  } finally {
+    mcpLoading.value = false
+  }
+}
+
+async function saveMcpResults() {
+  if (!mcpResults.value.length || mcpSaving.value) return
+  mcpSaving.value = true
+  mcpNotice.value = ''
+  try {
+    const result = await request('/api/web-search/save-results', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: mcpQuery.value, results: mcpResults.value }),
+    })
+    mcpNotice.value = result.message
+    libraryNotice.value = result.message
+    await Promise.all([loadStatus(), loadDocuments()])
+  } catch (error) {
+    mcpNotice.value = error.message
+  } finally {
+    mcpSaving.value = false
+  }
+}
+
 // ---------- 清洗管理 ----------
 const cleaningReport = ref(null)
 const cleaningRules = ref([])
@@ -364,6 +410,18 @@ onMounted(async () => {
         <h3 class="sub-title">最近检索</h3>
         <div v-if="retrievalLogs.length" class="log-list"><div v-for="(log, index) in retrievalLogs" :key="`${log.time}-${index}`" class="log-row"><span class="log-time">{{ log.time }}</span><span class="log-query">{{ log.query }}</span><span class="pill">{{ log.method }}</span><span class="log-meta">{{ log.hits }} 条 · {{ log.elapsed_ms }} ms</span></div></div>
         <p v-else class="empty-note">暂无检索记录。</p>
+        <h3 class="sub-title">联网搜索（MCP）</h3>
+        <p class="panel-description">通过 MCP 搜索服务器联网搜索，结果可一键添加到知识库（写入 docs/联网搜索/ 并自动增量索引）。</p>
+        <div class="search-form"><input v-model="mcpQuery" placeholder="输入搜索关键词，例如：Nginx 502 排查步骤..." @keyup.enter="runMcpSearch" /><button class="button primary" :disabled="mcpLoading" @click="runMcpSearch">{{ mcpLoading ? '搜索中...' : '联网搜索' }}</button></div>
+        <p v-if="mcpNotice" class="notice">{{ mcpNotice }}</p>
+        <div v-if="mcpResults.length" class="hit-list">
+          <div v-for="(item, index) in mcpResults" :key="index" class="hit-row">
+            <div class="hit-head mcp-head"><span class="pill">{{ index + 1 }}</span><a class="hit-link" :href="item.link" target="_blank" rel="noopener">{{ item.title || item.link }}</a></div>
+            <p class="hit-content">{{ item.snippet }}</p>
+            <span class="hit-score hit-url">{{ item.link }}</span>
+          </div>
+          <div class="eval-actions"><button class="button primary" :disabled="mcpSaving" @click="saveMcpResults">{{ mcpSaving ? '保存中...' : `添加到知识库（${mcpResults.length} 条结果）` }}</button></div>
+        </div>
       </section>
 
       <section v-else-if="activeView === 'cleaning'" class="panel">

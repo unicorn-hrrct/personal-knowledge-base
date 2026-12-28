@@ -214,3 +214,50 @@ class TestWebSearchEndpoints(unittest.TestCase):
         self.assertIn(".pdf", response.json()["supported_extensions"])
         self.assertIn(".docx", response.json()["supported_extensions"])
         self.assertEqual(response.json()["web_search_enabled"], backend.rag.WEB_SEARCH_ENABLED)
+
+    def test_web_search_endpoint_returns_results(self):
+        """POST /api/web-search 应调用 MCP 搜索并返回结果列表。"""
+        results = [{"title": "T", "link": "https://a.com", "snippet": "S"}]
+        with patch("backend.rag.web_search", return_value=results) as mock_search:
+            with TestClient(backend.api) as client:
+                response = client.post("/api/web-search", json={"query": "nginx 502 排查"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["query"], "nginx 502 排查")
+        self.assertEqual(response.json()["results"], results)
+        mock_search.assert_called_once_with("nginx 502 排查")
+
+    def test_web_search_endpoint_rejects_empty_query(self):
+        with TestClient(backend.api) as client:
+            response = client.post("/api/web-search", json={"query": ""})
+        self.assertEqual(response.status_code, 422)
+
+    def test_save_web_search_results_saves_to_knowledge_base(self):
+        """MCP 搜索结果应格式化为 answer 文本并保存到知识库。"""
+        results = [
+            {"title": "Nginx 502 排查", "link": "https://a.com/1", "snippet": "检查后端进程"},
+            {"title": "上游超时", "link": "https://a.com/2", "snippet": "调整 proxy_read_timeout"},
+        ]
+        with patch(
+            "backend.rag.save_web_result_to_knowledge_base", return_value="2026-12-28-nginx.md"
+        ) as mock_save:
+            with TestClient(backend.api) as client:
+                response = client.post(
+                    "/api/web-search/save-results",
+                    json={"query": "nginx 502 排查", "results": results},
+                )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["filename"], "2026-12-28-nginx.md")
+        question, answer, sources = mock_save.call_args[0]
+        self.assertEqual(question, "nginx 502 排查")
+        self.assertIn("Nginx 502 排查", answer)
+        self.assertIn("https://a.com/1", answer)
+        self.assertIn("检查后端进程", answer)
+        self.assertEqual(sources, results)
+
+    def test_save_web_search_results_rejects_empty_results(self):
+        with TestClient(backend.api) as client:
+            response = client.post(
+                "/api/web-search/save-results",
+                json={"query": "nginx", "results": []},
+            )
+        self.assertEqual(response.status_code, 400)
